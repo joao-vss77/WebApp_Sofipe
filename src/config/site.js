@@ -5,7 +5,7 @@ export const LOGO_URL =
 export const CONFIG = {
   // Endpoint que recebe o lead (n8n, Make, função serverless ou API própria) e repassa ao
   // Exact Spotter, RD Station e WhatsApp. Vazio = modo demonstração: nada é enviado.
-  webhookUrl: '',
+  webhookUrl: '/api/lead',
   newsletterUrl: '',
   whatsapp: '5511970891940',
   phoneLabel: '(11) 97089-1940',

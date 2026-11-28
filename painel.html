@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel de leads Sofipe</title>
+<style>
+  :root{--navy:#0B1F3A;--yellow:#FFC93C;--bg:#EFF2F5;--line:#D9E0E8;--muted:#4A5568}
+  *{box-sizing:border-box} body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:var(--bg);color:var(--navy)}
+  header{background:var(--navy);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+  header b{font-size:1.1rem} main{max-width:1200px;margin:0 auto;padding:20px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:20px}
+  label{display:block;font-weight:600;margin:12px 0 4px} input,select{width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;font:inherit}
+  button{background:var(--yellow);color:var(--navy);border:0;border-radius:999px;padding:11px 22px;font:600 1rem inherit;cursor:pointer}
+  button.sec{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.4);padding:7px 14px}
+  .login{max-width:380px;margin:60px auto} .erro{color:#B42318;margin-top:10px;min-height:1.3em}
+  .tools{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px} .tools select{width:auto}
+  .tw{overflow-x:auto} table{border-collapse:collapse;width:100%;min-width:820px;font-size:.93rem}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top} th{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+  .nv{display:inline-block;border-radius:999px;padding:2px 10px;font-weight:700;font-size:.8rem;border:1.5px solid currentColor}
+  .quente{color:#B42318}.morno{color:#9A5B00}.frio{color:#175CD3}
+  [hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><b>Painel de leads · Sofipe</b><span id="quem" hidden></span><button class="sec" id="sair" hidden>Sair</button></header>
+<main>
+  <section id="telaLogin" class="card login">
+    <h2 style="margin-top:0">Entrar</h2>
+    <form id="formLogin">
+      <label for="email">E-mail</label><input id="email" type="email" autocomplete="username" required>
+      <label for="senha">Senha</label><input id="senha" type="password" autocomplete="current-password" required>
+      <p class="erro" id="erroLogin" role="alert"></p>
+      <button type="submit">Entrar</button>
+    </form>
+  </section>
+  <section id="telaPainel" hidden>
+    <div class="tools">
+      <select id="fNivel" aria-label="Filtrar por nível"><option value="">Todos os níveis</option><option>quente</option><option>morno</option><option>frio</option></select>
+      <select id="fStatus" aria-label="Filtrar por status"><option value="">Todos os status</option><option value="novo">novo</option><option value="em_atendimento">em atendimento</option><option value="contratado">contratado</option><option value="perdido">perdido</option></select>
+      <button id="recarregar" type="button">Atualizar</button>
+    </div>
+    <p id="aviso" class="erro"></p>
+    <div class="card tw"><table>
+      <thead><tr><th>Data</th><th>Nome</th><th>WhatsApp</th><th>CNPJ</th><th>Produto</th><th>Vidas</th><th>Prazo</th><th>Score</th><th>Status</th></tr></thead>
+      <tbody id="linhas"></tbody>
+    </table></div>
+  </section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+  // Cole aqui a URL e a chave PÚBLICA (anon) do Supabase. A service_role NUNCA vai aqui.
+  const SUPABASE_URL = 'https://SEU-PROJETO.supabase.co';
+  const SUPABASE_ANON_KEY = 'COLE_A_CHAVE_ANON_AQUI';
+
+  const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const $ = (id) => document.getElementById(id);
+  const STATUS = ['novo', 'em_atendimento', 'contratado', 'perdido'];
+
+  async function iniciar() {
+    const { data: { session } } = await db.auth.getSession();
+    session ? mostrarPainel(session.user) : mostrarLogin();
+  }
+  function mostrarLogin() { $('telaLogin').hidden = false; $('telaPainel').hidden = true; $('sair').hidden = true; $('quem').hidden = true; }
+
+  async function mostrarPainel(user) {
+    $('telaLogin').hidden = true; $('telaPainel').hidden = false; $('sair').hidden = false;
+    const { data: perfil } = await db.from('perfis').select('nome,papel').eq('id', user.id).maybeSingle();
+    $('quem').hidden = false;
+    $('quem').textContent = perfil ? perfil.nome + ' (' + perfil.papel + ')' : user.email;
+    if (!perfil) { $('aviso').textContent = 'Seu usuário ainda não tem perfil. Peça a um administrador para liberar o acesso.'; $('linhas').innerHTML = ''; return; }
+    carregar();
+  }
+
+  async function carregar() {
+    $('aviso').textContent = '';
+    let q = db.from('leads')
+      .select('id,criado_em,nome,whatsapp,cnpj,produto_recomendado,faixa_vidas,prazo,score,nivel,status')
+      .order('criado_em', { ascending: false }).limit(200);
+    if ($('fNivel').value) q = q.eq('nivel', $('fNivel').value);
+    if ($('fStatus').value) q = q.eq('status', $('fStatus').value);
+    const { data, error } = await q;
+    if (error) { $('aviso').textContent = 'Erro ao carregar: ' + error.message; return; }
+    const corpo = $('linhas'); corpo.innerHTML = '';
+    if (!data.length) { $('aviso').textContent = 'Nenhum lead encontrado.'; return; }
+    data.forEach((l) => {
+      const tr = document.createElement('tr');
+      const cel = (t) => { const td = document.createElement('td'); td.textContent = t ?? ''; tr.appendChild(td); return td; };
+      cel(new Date(l.criado_em).toLocaleString('pt-BR'));
+      cel(l.nome); cel(l.whatsapp); cel(l.cnpj || 'sem CNPJ'); cel(l.produto_recomendado); cel(l.faixa_vidas); cel(l.prazo);
+      const sc = cel(''); const b = document.createElement('span'); b.className = 'nv ' + l.nivel; b.textContent = l.nivel + ' · ' + l.score; sc.appendChild(b);
+      const st = cel(''); const sel = document.createElement('select'); sel.setAttribute('aria-label', 'Status de ' + l.nome);
+      STATUS.forEach((s) => { const o = document.createElement('option'); o.value = s; o.textContent = s.replace('_', ' '); if (s === l.status) o.selected = true; sel.appendChild(o); });
+      sel.addEventListener('change', async () => {
+        const { error: e } = await db.from('leads').update({ status: sel.value }).eq('id', l.id);
+        if (e) { $('aviso').textContent = 'Não foi possível atualizar: ' + e.message; sel.value = l.status; } else { l.status = sel.value; }
+      });
+      st.appendChild(sel); corpo.appendChild(tr);
+    });
+  }
+
+  $('formLogin').addEventListener('submit', async (ev) => {
+    ev.preventDefault(); $('erroLogin').textContent = '';
+    const { data, error } = await db.auth.signInWithPassword({ email: $('email').value.trim(), password: $('senha').value });
+    if (error) { $('erroLogin').textContent = 'E-mail ou senha incorretos.'; return; }
+    $('senha').value = ''; mostrarPainel(data.user);
+  });
+  $('sair').addEventListener('click', async () => { await db.auth.signOut(); mostrarLogin(); });
+  $('recarregar').addEventListener('click', carregar);
+  $('fNivel').addEventListener('change', carregar); $('fStatus').addEventListener('change', carregar);
+  iniciar();
+</script>
+</body>
+</html>
