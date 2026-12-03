@@ -18,10 +18,6 @@ export default function Testimonials() {
           </figure>
         ))}
       </div>
-
-      <p className="mt-4 text-[.85rem] text-muted">
-        Depoimentos de exemplo para a fase de protótipo. Substitua por relatos reais, com autorização por escrito, antes de publicar.
-      </p>
     </section>
   );
 }
