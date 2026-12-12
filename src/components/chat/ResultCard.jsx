@@ -39,10 +39,7 @@ export default function ResultCard({ r }) {
         )}
         {!a.selfEligible && <ActionLink cls="pill-cta" href={wa}>Falar com um consultor</ActionLink>}
       </div>
-      <details>
-        <summary>{STATUS_LABEL[status] || STATUS_LABEL.demo}</summary>
-        <pre>{JSON.stringify(payload, null, 2)}</pre>
-      </details>
+      
     </div>
   );
 }
