@@ -3,11 +3,17 @@
 // A chave service_role fica SÓ aqui (variável de ambiente), nunca na página.
 import { createClient } from '@supabase/supabase-js';
 
-const supabase = createClient(
-  process.env.SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY,
-  { auth: { persistSession: false } }
-);
+// Criado só na primeira requisição: se as variáveis de ambiente faltarem, o módulo
+// não quebra no carregamento (o que devolvia um 500 sem explicação) e o erro fica claro no log.
+let supabase = null;
+function getSupabase() {
+  if (supabase) return supabase;
+  const url = process.env.SUPABASE_URL;
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !key) throw new Error('SUPABASE_URL e/ou SUPABASE_SERVICE_ROLE_KEY não configuradas');
+  supabase = createClient(url, key, { auth: { persistSession: false } });
+  return supabase;
+}
 
 // Endereços do site que podem chamar este endpoint (separados por vírgula)
 const ORIGENS = (process.env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -81,10 +87,15 @@ export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ erro: 'método não permitido' });
   if (ORIGENS.length && !ORIGENS.includes(origem)) return res.status(403).json({ erro: 'origem não permitida' });
 
-  const { erro, dados } = validar(req.body);
+  let body = req.body;
+  if (typeof body === 'string') {
+    try { body = JSON.parse(body); } catch { return res.status(400).json({ erro: 'JSON inválido' }); }
+  }
+  const { erro, dados } = validar(body);
   if (erro) return res.status(400).json({ erro });
 
   try {
+    const supabase = getSupabase();
     const { data: lead, error: e1 } = await supabase.from('leads').insert(dados.lead).select('id').single();
     if (e1) throw e1;
 

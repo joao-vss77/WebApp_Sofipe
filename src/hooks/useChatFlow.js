@@ -21,8 +21,14 @@ export function useChatFlow(req) {
   const [typing, setTyping] = useState(false);
   const run = useRef(0); // id da execução atual; execuções antigas se auto-cancelam
   const resolver = useRef(null);
+  const transcript = useRef([]); // histórico em texto, enviado ao banco no fim
 
-  const push = (m) => setMsgs((x) => [...x, { id: uid(), ...m }]);
+  const push = (m) => {
+    if (typeof m.text === 'string' && (m.who === 'bot' || m.who === 'user')) {
+      transcript.current.push({ autor: m.who === 'bot' ? 'sofi' : 'visitante', mensagem: m.text });
+    }
+    setMsgs((x) => [...x, { id: uid(), ...m }]);
+  };
 
   const bot = async (id, text) => {
     if (id !== run.current) return false;
@@ -165,19 +171,25 @@ export function useChatFlow(req) {
     A.product = A.interest === 'unsure' ? 'saude' : A.interest;
     A.selfEligible = PRODUCTS[A.product].self && A.hasCnpj && A.livesOpt.max <= CONFIG.selfServiceMaxLives;
     const c = classify(A);
-    const payload = buildPayload(A, c);
-    const status = await postJson(CONFIG.webhookUrl, payload);
-    if (stale()) return;
 
-    if (A.interest === 'unsure' && !(await say('Com base no seu perfil, começar pelo seguro de saúde costuma ser o caminho mais comum. Um consultor pode avaliar os demais.'))) return;
-    if (!(await say(`Analisei o perfil da ${A.hasCnpj ? 'sua empresa' : 'sua futura empresa'}. Esta é a minha recomendação:`))) return;
-    push({ who: 'bot', kind: 'result', r: { a: A, c, payload, status } });
-
+    // Mensagens finais montadas antes do envio, para o histórico salvo ficar completo.
+    const unsureMsg = 'Com base no seu perfil, começar pelo seguro de saúde costuma ser o caminho mais comum. Um consultor pode avaliar os demais.';
+    const recoMsg = `Analisei o perfil da ${A.hasCnpj ? 'sua empresa' : 'sua futura empresa'}. Esta é a minha recomendação:`;
     const closing = c.cls === 'quente'
       ? 'Seu perfil tem prioridade: um consultor da Sofipe pode assumir a sua cotação pelo WhatsApp.'
       : c.cls === 'morno'
         ? 'Você pode seguir sozinho ou falar com um consultor, como preferir.'
         : 'Sem pressa. Quando quiser retomar, é só chamar a Sofi ou um consultor.';
+    const finais = [...(A.interest === 'unsure' ? [unsureMsg] : []), recoMsg, `[Recomendação: ${PRODUCTS[A.product].name}]`, closing];
+    const conversa = [...transcript.current, ...finais.map((mensagem) => ({ autor: 'sofi', mensagem }))];
+
+    const payload = buildPayload(A, c, conversa);
+    const status = await postJson(CONFIG.webhookUrl, payload);
+    if (stale()) return;
+
+    if (A.interest === 'unsure' && !(await say(unsureMsg))) return;
+    if (!(await say(recoMsg))) return;
+    push({ who: 'bot', kind: 'result', r: { a: A, c, payload, status } });
     if (!(await say(closing))) return;
     setCtrl({ kind: 'again' });
   };
@@ -186,6 +198,7 @@ export function useChatFlow(req) {
     if (!req) return;
     run.current += 1;
     resolver.current = null;
+    transcript.current = [];
     setMsgs([]);
     setCtrl(null);
     setTyping(false);

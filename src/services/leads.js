@@ -12,7 +12,7 @@ export function classify(a) {
   };
 }
 
-export function buildPayload(a, c) {
+export function buildPayload(a, c, conversa = []) {
   return {
     origem: 'landing-page-sofipe',
     canal: 'sofi-ai',
@@ -32,6 +32,8 @@ export function buildPayload(a, c) {
     classificacao: { score: c.score, nivel: c.cls, autocontratacao_elegivel: a.selfEligible },
     consentimento_lgpd: { aceito: true, texto_versao: 'v1', data: new Date().toISOString() },
     utm: Object.fromEntries(new URLSearchParams(window.location.search).entries()),
+    // histórico do chat, gravado na tabela "conversas"
+    conversa,
   };
 }
 
@@ -47,8 +49,10 @@ export async function postJson(url, payload) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
     });
+    if (!r.ok) console.error('[Sofipe] falha ao salvar o lead:', r.status, await r.text().catch(() => ''));
     return r.ok ? 'ok' : 'erro';
   } catch (e) {
+    console.error('[Sofipe] falha ao salvar o lead:', e);
     return 'erro';
   }
 }
