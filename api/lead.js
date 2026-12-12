@@ -103,8 +103,13 @@ export default async function handler(req, res) {
     if (e2) throw e2;
 
     if (dados.conversa.length) {
+      // Mensagens inseridas juntas teriam o mesmo criado_em e voltariam embaralhadas
+      // no "order by criado_em". 1 ms de diferença entre elas preserva a ordem da conversa.
+      const base = Date.now() - dados.conversa.length;
       const { error: e3 } = await supabase.from('conversas')
-        .insert(dados.conversa.map((m) => ({ lead_id: lead.id, ...m })));
+        .insert(dados.conversa.map((m, i) => ({
+          lead_id: lead.id, ...m, criado_em: new Date(base + i).toISOString(),
+        })));
       if (e3) throw e3;
     }
 
